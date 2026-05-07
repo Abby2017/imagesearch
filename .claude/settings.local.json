@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(iconv -f UTF-16LE -t UTF-8 \"D:/runjiaoPro/imagesearch/project_pdf_ocr/src/__main__.py\")"
+    ]
+  }
+}
