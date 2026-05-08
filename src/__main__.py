@@ -1,7 +1,7 @@
 ﻿from pdf2image import convert_from_path
 import cv2
 import numpy as np
-from imageocr import process_ocr
+from imageocr import process_ocr, save_as_markdown
 
 def pdf_to_drawing_images(pdf_path, output_dir="output", dpi=300):
     """
@@ -79,12 +79,15 @@ if __name__ == "__main__":
     # 1. PDF转图片
     # pages = pdf_to_drawing_images("pdf/1_建筑电气工程竣工图.pdf", dpi=300)
 
-    # 2. 版面分析 + OCR识别
-    results = process_ocr("./output/page_2.png")
-    print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
-    for item in results:
-        bbox = item["bbox"]
-        print(f"  [{item['label']}] {item['content']}")
-        print(f"         位置: ({bbox[0]}, {bbox[1]}) - ({bbox[2]}, {bbox[3]})")
+    # # 2. 版面分析 + OCR识别
+    results = process_ocr("./output/page_4.png")
+    # print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
+    # for item in results:
+    #     bbox = item["bbox"]
+    #     print(f"  [{item['label']}] {item['content']}")
+    #     print(f"         位置: ({bbox[0]}, {bbox[1]}) - ({bbox[2]}, {bbox[3]})")
+
+    # 3. 导出为 Markdown
+    save_as_markdown(results, "./output/page_4.md")
 
     print("\n✅ 全部完成！")

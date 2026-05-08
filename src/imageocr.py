@@ -227,3 +227,46 @@ def process_ocr(image_path, lang="ch"):
     # 4. 按阅读顺序排序
     results = _sort_by_reading_order(results)
     return results
+
+
+def save_as_markdown(results, output_path):
+    """
+    将 OCR 识别结果保存为 Markdown 文档
+
+    Args:
+        results: process_ocr() 返回的结果列表
+        output_path: 输出 .md 文件路径
+    """
+    lines = []
+    prev_label = None
+
+    for item in results:
+        label = item["label"]
+        content = item["content"]
+
+        if label == "文档标题":
+            lines.append(f"# {content}")
+        elif label == "标题":
+            # 标题前加空行（与上文分隔）
+            if lines and lines[-1] != "":
+                lines.append("")
+            lines.append(f"## {content}")
+        elif label == "表格":
+            if lines and lines[-1] != "":
+                lines.append("")
+            lines.append(content)
+        else:
+            # 正文、其他：连续同类合并为段落
+            if prev_label in ("文档标题", "标题", "表格") and lines and lines[-1] != "":
+                lines.append("")
+            lines.append(content)
+
+        prev_label = label
+
+    # 写入文件
+    import os
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+    print(f"  Markdown 已保存: {output_path}")
