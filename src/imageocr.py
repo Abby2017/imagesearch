@@ -1,10 +1,6 @@
-import paddle
 import cv2
 import numpy as np
 from paddleocr import PaddleOCR
-
-# 修复 PaddlePaddle 3.x 的 PIR 属性转换 bug
-paddle.set_flags({'FLAGS_enable_pir_in_executor': False})
 
 # OCR 实例（全局复用，避免重复加载模型）
 _ocr_instance = None
@@ -56,18 +52,19 @@ def process_ocr(image_path, lang="ch"):
 
     ocr_results = []
     for res in result:
-        if hasattr(res, 'rec_texts'):
-            texts = res.rec_texts
-            scores = getattr(res, 'rec_scores', [0] * len(texts))
-            polys = getattr(res, 'rec_polys', [None] * len(texts))
-            for i, text in enumerate(texts):
-                bbox = polys[i]
-                if bbox is not None and scale != 1.0:
-                    bbox = np.array(bbox) / scale
-                ocr_results.append({
-                    "text": text,
-                    "confidence": round(float(scores[i]), 3),
-                    "bbox": bbox.tolist() if hasattr(bbox, 'tolist') else bbox
-                })
+        if 'rec_texts' not in res:
+            continue
+        texts = res['rec_texts']
+        scores = res.get('rec_scores', [0] * len(texts))
+        polys = res.get('rec_polys', [None] * len(texts))
+        for i, text in enumerate(texts):
+            bbox = polys[i]
+            if bbox is not None and scale != 1.0:
+                bbox = np.array(bbox) / scale
+            ocr_results.append({
+                "text": text,
+                "confidence": round(float(scores[i]), 3),
+                "bbox": bbox.tolist() if hasattr(bbox, 'tolist') else bbox
+            })
 
     return ocr_results
