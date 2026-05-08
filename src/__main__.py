@@ -78,18 +78,13 @@ def preprocess_drawing(img, target_size=640):
 if __name__ == "__main__":
     # 1. PDF转图片
     # pages = pdf_to_drawing_images("pdf/1_建筑电气工程竣工图.pdf", dpi=300)
-    results = process_ocr("./output/page_2.png")
-    print(f"\n识别到 {len(results)} 个文本区域:")
-    for item in results:
-        print(f"  文本: {item['text']}  |  置信度: {item['confidence']}") 
 
-# 2. 对第一张图片进行OCR识别
-    # if pages:
-    #     first_page = pages[0]
-    #     print(f"\n开始OCR识别: {first_page}")
-    #     results = process_ocr(first_page)
-    #     print(f"\n识别到 {len(results)} 个文本区域:")
-    #     for item in results:
-    #         print(f"  文本: {item['text']}  |  置信度: {item['confidence']}") 
-            
+    # 2. 版面分析 + OCR识别
+    results = process_ocr("./output/page_2.png")
+    print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
+    for item in results:
+        bbox = item["bbox"]
+        print(f"  [{item['label']}] {item['content']}")
+        print(f"         位置: ({bbox[0]}, {bbox[1]}) - ({bbox[2]}, {bbox[3]})")
+
     print("\n✅ 全部完成！")
