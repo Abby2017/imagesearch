@@ -1,6 +1,7 @@
 ﻿from pdf2image import convert_from_path
 import cv2
 import numpy as np
+from imageocr import process_ocr
 
 def pdf_to_drawing_images(pdf_path, output_dir="output", dpi=300):
     """
@@ -76,12 +77,19 @@ def preprocess_drawing(img, target_size=640):
 
 if __name__ == "__main__":
     # 1. PDF转图片
-    pages = pdf_to_drawing_images("pdf/1_建筑电气工程竣工图.pdf", dpi=300)
-    
-    # 2. 逐页检测
-    #for page in pages:
-        #print(f"\n处理: {page}")
-        #results = detect_drawing(page, conf=0.3, imgsz=640)
-        #results[0].save(filename=f"result_{page}")  # 保存可视化结果
-    
-    print("✅ 全部完成！")
+    # pages = pdf_to_drawing_images("pdf/1_建筑电气工程竣工图.pdf", dpi=300)
+    results = process_ocr("./output/page_2.png")
+    print(f"\n识别到 {len(results)} 个文本区域:")
+    for item in results:
+        print(f"  文本: {item['text']}  |  置信度: {item['confidence']}") 
+
+# 2. 对第一张图片进行OCR识别
+    # if pages:
+    #     first_page = pages[0]
+    #     print(f"\n开始OCR识别: {first_page}")
+    #     results = process_ocr(first_page)
+    #     print(f"\n识别到 {len(results)} 个文本区域:")
+    #     for item in results:
+    #         print(f"  文本: {item['text']}  |  置信度: {item['confidence']}") 
+            
+    print("\n✅ 全部完成！")
