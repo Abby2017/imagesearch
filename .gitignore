@@ -52,3 +52,4 @@ $RECYCLE.BIN/
 *.lnk
 pdf
 .claude/settings.local.json
+output
