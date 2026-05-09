@@ -50,7 +50,7 @@ def _get_layout(lang="ch"):
     return _layout_instance
 
 
-def _resize_if_large(image_path, max_side=8000):
+def _resize_if_large(image_path, max_side=4000):
     """图片超过 max_side 时缩放，返回 (图片数据, 缩放比例)"""
     img = cv2.imread(image_path)
     h, w = img.shape[:2]
