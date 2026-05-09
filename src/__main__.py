@@ -8,8 +8,10 @@ def pdf_to_drawing_images(pdf_path, output_dir="output", dpi=300):
     扫描图纸专用：高分辨率 + 灰度优化 + 自动裁剪白边
     """
     import os
-    os.makedirs(output_dir, exist_ok=True)
-    
+    filename = os.path.splitext(os.path.basename(pdf_path))[0]
+    save_dir = os.path.join(output_dir, filename)
+    os.makedirs(save_dir, exist_ok=True)
+
     # 转换：高dpi保证线条清晰，grayscale减少内存占用
     images = convert_from_path(
         pdf_path=pdf_path,
@@ -32,8 +34,10 @@ def pdf_to_drawing_images(pdf_path, output_dir="output", dpi=300):
             x, y, w, h = cv2.boundingRect(coords)
             img_cv = img_cv[y:y+h, x:x+w]  # 裁剪有效区域
         
-        save_path = f"{output_dir}/page_{i+1}.png"
-        cv2.imwrite(save_path, img_cv)
+        save_path = f"{save_dir}/page_{i+1}.png"
+        ok, buf = cv2.imencode('.png', img_cv)
+        with open(save_path, 'wb') as f:
+            f.write(buf)
         saved_paths.append(save_path)
         print(f"✓ 保存: {save_path} | 尺寸: {img_cv.shape}")
     
@@ -76,11 +80,11 @@ def preprocess_drawing(img, target_size=640):
 
 
 if __name__ == "__main__":
-    # 1. PDF转图片
-    # pages = pdf_to_drawing_images("pdf/1_建筑电气工程竣工图.pdf", dpi=300)
+    #1. PDF转图片
+    #pages = pdf_to_drawing_images("pdf/2025sjht.pdf", dpi=300)
 
     # # 2. 版面分析 + OCR识别
-    results = process_ocr("./output/page_4.png")
+    results = process_ocr("./output/2025sjht/page_4.png")
     # print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
     # for item in results:
     #     bbox = item["bbox"]
@@ -88,6 +92,6 @@ if __name__ == "__main__":
     #     print(f"         位置: ({bbox[0]}, {bbox[1]}) - ({bbox[2]}, {bbox[3]})")
 
     # 3. 导出为 Markdown
-    save_as_markdown(results, "./output/page_4.md")
+    save_as_markdown(results, "./output/2025sjht/page_4.md")
 
     print("\n✅ 全部完成！")
