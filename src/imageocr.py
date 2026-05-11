@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import multiprocessing
 from paddleocr import PaddleOCR, PPStructureV3
 
 # 全局实例复用
@@ -52,7 +53,9 @@ def _get_layout(lang="ch"):
 
 def _resize_if_large(image_path, max_side=4000):
     """图片超过 max_side 时缩放，返回 (图片数据, 缩放比例)"""
-    img = cv2.imread(image_path)
+    with open(image_path, 'rb') as f:
+        img_array = np.frombuffer(f.read(), dtype=np.uint8)
+    img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
     h, w = img.shape[:2]
     longest = max(h, w)
     if longest <= max_side:
@@ -132,6 +135,41 @@ def _get_ocr_texts(img, scale):
     return texts
 
 
+def _ocr_worker(img_bytes, shape, scale, queue):
+    """子进程：PaddleOCR，隔离避免与 PPStructureV3 冲突"""
+    img = np.frombuffer(img_bytes, dtype=np.uint8).reshape(shape)
+    result = _get_ocr_texts(img, scale)
+    queue.put(result)
+
+
+def _layout_worker(img_bytes, shape, scale, queue):
+    """子进程：PPStructureV3，隔离避免与 PaddleOCR 冲突"""
+    img = np.frombuffer(img_bytes, dtype=np.uint8).reshape(shape)
+    result = _get_layout_regions(img, scale)
+    queue.put(result)
+
+
+def _run_in_subprocess(target, img, scale, timeout=300):
+    """在子进程执行目标函数，返回结果，崩溃返回空列表"""
+    img_bytes = img.tobytes()
+    shape = img.shape
+    q = multiprocessing.Queue()
+    p = multiprocessing.Process(target=target, args=(img_bytes, shape, scale, q))
+    p.start()
+    p.join(timeout=timeout)
+    if p.is_alive():
+        p.terminate()
+        p.join()
+        print(f"  ⚠ 子进程超时，已终止")
+        return []
+    if p.exitcode != 0:
+        print(f"  ⚠ 子进程异常退出 (exitcode={p.exitcode})")
+        return []
+    if not q.empty():
+        return q.get()
+    return []
+
+
 def _assign_label_to_text(text_item, layout_regions):
     """根据文字位置，归属到最近的版面区域"""
     if text_item["bbox"] is None or not layout_regions:
@@ -205,12 +243,12 @@ def process_ocr(image_path, lang="ch"):
     """
     img, scale = _resize_if_large(image_path)
 
-    # 1. PaddleOCR 全图文字检测（保证不遗漏）
-    ocr_texts = _get_ocr_texts(img, scale)
+    # 1. PaddleOCR 全图文字检测（子进程隔离）
+    ocr_texts = _run_in_subprocess(_ocr_worker, img, scale)
     print(f"  PaddleOCR 检测到 {len(ocr_texts)} 条文字")
 
-    # 2. PPStructureV3 版面分析（标注区域类型）
-    layout_regions = _get_layout_regions(img, scale)
+    # 2. PPStructureV3 版面分析（子进程隔离）
+    layout_regions = _run_in_subprocess(_layout_worker, img, scale)
     print(f"  PPStructureV3 检测到 {len(layout_regions)} 个版面区域")
 
     # 3. 合并：给每条文字归属版面区域

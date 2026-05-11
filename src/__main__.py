@@ -79,12 +79,46 @@ def preprocess_drawing(img, target_size=640):
 
 
 
+def process_pdf(pdf_path, output_dir="output", dpi=300):
+    """
+    PDF全流程：转图 → OCR → 合并为一个Markdown文件
+
+    Args:
+        pdf_path: PDF文件路径
+        output_dir: 输出根目录
+        dpi: 转图分辨率
+
+    Returns:
+        str: 合并后的Markdown文件路径
+    """
+    import os
+
+    # 1. PDF转图片
+    page_paths = pdf_to_drawing_images(pdf_path, output_dir, dpi)
+    print(f"共 {len(page_paths)} 页")
+
+    # 2. 逐页OCR
+    all_results = []
+    for i, img_path in enumerate(page_paths):
+        print(f"\n--- OCR 第 {i+1}/{len(page_paths)} 页 ---")
+        results = process_ocr(img_path)
+        all_results.extend(results)
+
+    # 3. 合并输出为一个Markdown
+    filename = os.path.splitext(os.path.basename(pdf_path))[0]
+    md_path = os.path.join(output_dir, filename, f"{filename}.md")
+    save_as_markdown(all_results, md_path)
+
+    print(f"\n✅ 完成！共识别 {len(all_results)} 条文字，结果: {md_path}")
+    return md_path
+
+
 if __name__ == "__main__":
     #1. PDF转图片
     #pages = pdf_to_drawing_images("pdf/2025sjht.pdf", dpi=300)
 
     # # 2. 版面分析 + OCR识别
-    results = process_ocr("./output/2025sjht/page_4.png")
+    # results = process_ocr("./output/2025sjht/page_4.png")
     # print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
     # for item in results:
     #     bbox = item["bbox"]
@@ -92,6 +126,7 @@ if __name__ == "__main__":
     #     print(f"         位置: ({bbox[0]}, {bbox[1]}) - ({bbox[2]}, {bbox[3]})")
 
     # 3. 导出为 Markdown
-    save_as_markdown(results, "./output/2025sjht/page_4.md")
+    # save_as_markdown(results, "./output/2025sjht/page_4.md")
+    process_pdf('pdf/saomiao.pdf')
 
     print("\n✅ 全部完成！")
