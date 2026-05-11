@@ -1,11 +1,21 @@
 import cv2
 import numpy as np
 import multiprocessing
+import os
 from paddleocr import PaddleOCR, PPStructureV3
 
 # 全局实例复用
 _ocr_instance = None
 _layout_instance = None
+
+# 模型根目录
+MODEL_ROOT = os.path.join(os.path.expanduser("~"), ".paddlex", "official_models")
+
+
+def _model_dir(name):
+    """构造本地模型绝对路径"""
+    return os.path.join(MODEL_ROOT, name)
+
 
 # 区域类型中文映射
 LABEL_MAP = {
@@ -32,6 +42,9 @@ def _get_ocr(lang="ch"):
             lang=lang,
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
+            text_detection_model_dir=_model_dir("PP-OCRv5_server_det"),
+            text_recognition_model_dir=_model_dir("PP-OCRv5_server_rec"),
+            textline_orientation_model_dir=_model_dir("PP-LCNet_x1_0_textline_ori"),
         )
     return _ocr_instance
 
@@ -47,6 +60,11 @@ def _get_layout(lang="ch"):
             use_formula_recognition=False,
             use_seal_recognition=False,
             use_chart_recognition=False,
+            layout_detection_model_dir=_model_dir("PP-DocLayout_plus-L"),
+            region_detection_model_dir=_model_dir("PP-DocBlockLayout"),
+            text_detection_model_dir=_model_dir("PP-OCRv5_server_det"),
+            text_recognition_model_dir=_model_dir("PP-OCRv5_server_rec"),
+            textline_orientation_model_dir=_model_dir("PP-LCNet_x1_0_textline_ori"),
         )
     return _layout_instance
 
