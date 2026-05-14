@@ -3,7 +3,7 @@ echo "=====================begin========================"
 
 # 根据项目实际情况调整
 image="ocr_api"
-port=8000
+port=10529
 imageTag="dev"
 dockerFile="Dockerfile"
 
