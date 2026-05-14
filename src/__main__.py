@@ -118,7 +118,7 @@ if __name__ == "__main__":
     #pages = pdf_to_drawing_images("pdf/2025sjht.pdf", dpi=300)
 
     # # 2. 版面分析 + OCR识别
-    # results = process_ocr("./output/2025sjht/page_4.png")
+    results = process_ocr("./output/2025sjht/page_5.png")
     # print(f"\n识别到 {len(results)} 个版面区域（按阅读顺序）:")
     # for item in results:
     #     bbox = item["bbox"]
@@ -127,6 +127,6 @@ if __name__ == "__main__":
 
     # 3. 导出为 Markdown
     # save_as_markdown(results, "./output/2025sjht/page_4.md")
-    process_pdf('pdf/saomiao.pdf')
+    #process_pdf('pdf/saomiao.pdf')
 
     print("\n✅ 全部完成！")
