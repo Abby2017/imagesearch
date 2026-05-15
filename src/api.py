@@ -3,6 +3,8 @@ import os
 import uuid
 import time
 import threading
+import json
+import re
 
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse
@@ -58,7 +60,8 @@ async def contract(file: UploadFile = File(...)):
     try:
         text = pipeline_v7(tmp_path)
         outputs = _call_dify_workflow(text)
-        return {"code": 0, "msg": "识别成功", "data": outputs}
+        data = _parse_dify_output(outputs)
+        return {"code": 0, "msg": "识别成功", "data": data}
     except Exception as e:
         return {"code": -1, "msg": str(e), "data": None}
     finally:
@@ -83,11 +86,22 @@ def _call_dify_workflow(ocr_text: str) -> dict:
     return result["data"]["outputs"]
 
 
+def _parse_dify_output(outputs: dict) -> dict:
+    """从 Dify 工作流 outputs 中提取 JSON 数据对象"""
+    text = outputs.get("text", "")
+    m = re.search(r"```json\s*\n(.*?)\n\s*```", text, re.DOTALL)
+    if m:
+        return json.loads(m.group(1))
+    # 兜底：尝试直接解析整个 text
+    return json.loads(text)
+
+
 def _run_contract(task_id, file_path):
     try:
         text = pipeline_v7(file_path)
         outputs = _call_dify_workflow(text)
-        tasks[task_id].update({"status": "done", "text": outputs})
+        data = _parse_dify_output(outputs)
+        tasks[task_id].update({"status": "done", "text": data})
     except Exception as e:
         tasks[task_id].update({"status": "error", "error": str(e)})
     finally:
