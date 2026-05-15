@@ -87,9 +87,9 @@ def _run_contract(task_id, file_path):
     try:
         text = pipeline_v7(file_path)
         outputs = _call_dify_workflow(text)
-        tasks[task_id] = {"status": "done", "text": outputs}
+        tasks[task_id].update({"status": "done", "text": outputs})
     except Exception as e:
-        tasks[task_id] = {"status": "error", "error": str(e)}
+        tasks[task_id].update({"status": "error", "error": str(e)})
     finally:
         os.unlink(file_path)
 
