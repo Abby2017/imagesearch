@@ -6,7 +6,11 @@ import threading
 
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse
+import httpx
 from ppstruct import pipeline_v6, pipeline_v7
+
+DIFY_API_URL = "https://aivr-dify.bytebroad.com.cn/v1/workflows/run"
+DIFY_API_KEY = "app-EXw2k6BPuJcGb1ZXcz9ud13J"
 
 app = FastAPI(title="OCR 识别服务")
 
@@ -53,17 +57,37 @@ async def contract(file: UploadFile = File(...)):
         tmp_path = tmp.name
     try:
         text = pipeline_v7(tmp_path)
-        return {"code": 0, "msg": "识别成功", "data": text}
+        outputs = _call_dify_workflow(text)
+        return {"code": 0, "msg": "识别成功", "data": outputs}
     except Exception as e:
         return {"code": -1, "msg": str(e), "data": None}
     finally:
         os.unlink(tmp_path)
 
 
+def _call_dify_workflow(ocr_text: str) -> dict:
+    """将 OCR 文本发送到 Dify 工作流，返回工作流 outputs"""
+    headers = {
+        "Authorization": f"Bearer {DIFY_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "inputs": {"ocrStr": ocr_text},
+        "response_mode": "blocking",
+        "user": "ocr-api",
+    }
+    with httpx.Client(timeout=120) as client:
+        resp = client.post(DIFY_API_URL, json=payload, headers=headers)
+        resp.raise_for_status()
+        result = resp.json()
+    return result["data"]["outputs"]
+
+
 def _run_contract(task_id, file_path):
     try:
         text = pipeline_v7(file_path)
-        tasks[task_id] = {"status": "done", "text": text}
+        outputs = _call_dify_workflow(text)
+        tasks[task_id] = {"status": "done", "text": outputs}
     except Exception as e:
         tasks[task_id] = {"status": "error", "error": str(e)}
     finally:
