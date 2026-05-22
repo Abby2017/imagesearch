@@ -198,7 +198,8 @@ def pipeline_v7(input_file):
 
 
 if __name__ == "__main__":
-    #pipeline_v5("pdf/saomiao.pdf")
-    result = pipeline_v6("output/ces/12.jpg")
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    resultstr=pipeline_v7("pdf/合同/26F-008邝德金天地项目.pdf")
+    print(resultstr)
+    # result = pipeline_v6("output/ces/12.jpg")
+    # print(json.dumps(result, ensure_ascii=False, indent=2))
     print("\n✅ 全部完成！")
