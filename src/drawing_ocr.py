@@ -110,6 +110,9 @@ class ProjectionSplitter:
 
                 patches.append((px1, py1, px2, py2))
 
+        # 递归拆分超大 patch（避免 PaddleOCR 溢出）
+        patches = self._split_oversized(patches, max_side=2000)
+
         if not patches:
             patches = [(0, 0, w, h)]
 
@@ -119,21 +122,17 @@ class ProjectionSplitter:
         """
         从投影数组中提取有效区域
 
-       参数:
-        projection:
-            X 或 Y 投影数组
-
-        max_len:
-            图像边界
+        参数:
+            projection: X 或 Y 投影数组
+            max_len: 图像边界
 
         返回:
-        [(start,end)]
+            [(start, end), ...]
 
-        用途:
-            用于识别:
-            - 非空白区域
-            - 文本区域
-            - Patch 范围
+        策略:
+            1. 先找完全空白的行列做切割点（理想情况）
+            2. 如果空白区域不足，检测投影曲线的"显著低谷"作为切割点
+            3. 合并过近的切割点，过滤不满足 min_patch_size 的区间
         """
         blank = projection == 0
 
@@ -154,7 +153,119 @@ class ProjectionSplitter:
         if not ranges:
             ranges = [(0, max_len)]
 
-        return ranges
+        if len(ranges) > 1:
+            return ranges
+
+        # 内容密集：检测投影低谷作为切割点
+        return self._split_by_projection_dips(projection, max_len)
+
+    def _split_by_projection_dips(self, projection, max_len):
+        """
+        通过检测投影曲线的显著低谷来分割区域
+
+        电气图纸内容密集，投影几乎不为零，
+        但在不同功能区之间存在"低密度带"。
+        """
+        proj = projection.astype(float)
+        window = max(5, self.min_patch_size // 5)
+
+        if window % 2 == 0:
+            window += 1
+
+        # 平滑投影曲线
+        kernel = np.ones(window) / window
+        smoothed = np.convolve(proj, kernel, mode="same")
+
+        max_val = smoothed.max()
+
+        if max_val == 0:
+            return [(0, max_len)]
+
+        # 基线：取中位数，用于判断"低"
+        nonzero = smoothed[smoothed > 0]
+
+        if len(nonzero) == 0:
+            return [(0, max_len)]
+
+        baseline = np.median(nonzero)
+        threshold = baseline * 0.15  # 低于基线 15% 的视为低谷
+
+        # 找连续低谷区域
+        gaps = []
+        gap_start = None
+
+        for i in range(len(smoothed)):
+            if smoothed[i] <= threshold:
+                if gap_start is None:
+                    gap_start = i
+            else:
+                if gap_start is not None:
+                    if i - gap_start >= 3:
+                        gaps.append((gap_start, i))
+                    gap_start = None
+
+        if gap_start is not None and max_len - gap_start >= 3:
+            gaps.append((gap_start, max_len))
+
+        if not gaps:
+            return [(0, max_len)]
+
+        # 合并过近的低谷
+        merged = [gaps[0]]
+
+        for gap in gaps[1:]:
+            if gap[0] - merged[-1][1] < self.min_patch_size // 2:
+                merged[-1] = (merged[-1][0], gap[1])
+            else:
+                merged.append(gap)
+
+        # 用低谷中点作为切割点
+        cut_points = [(g[0] + g[1]) // 2 for g in merged]
+
+        result = []
+        prev = 0
+
+        for cp in cut_points:
+            if cp - prev >= self.min_patch_size:
+                result.append((prev, cp))
+            prev = cp
+
+        if max_len - prev >= self.min_patch_size:
+            result.append((prev, max_len))
+
+        return result if result else [(0, max_len)]
+
+    def _split_oversized(self, patches, max_side=2000):
+        """
+        递归拆分任一边超过 max_side 的 patch
+
+        PaddleOCR 的 max_side_limit 为 4000，
+        拆到 2000 以下留出余量。
+        """
+        result = []
+
+        for x1, y1, x2, y2 in patches:
+            pw = x2 - x1
+            ph = y2 - y1
+
+            if pw <= max_side and ph <= max_side:
+                result.append((x1, y1, x2, y2))
+                continue
+
+            # 从较长边居中切一刀
+            if pw >= ph:
+                mid = (x1 + x2) // 2
+                left = (x1, y1, mid, y2)
+                right = (mid, y1, x2, y2)
+            else:
+                mid = (y1 + y2) // 2
+                left = (x1, y1, x2, mid)
+                right = (x1, mid, x2, y2)
+
+            result.extend(self._split_oversized([left], max_side))
+            result.extend(self._split_oversized([right], max_side))
+
+        return result
 
     def visualize_splits(self, patches, output_path):
         """
@@ -728,9 +839,8 @@ class ElectricalDrawingOCR:
             raise RuntimeError(f"无法读取图片：{image_path}")
 
         self.ocr = PaddleOCR(
-            use_angle_cls=True,
-            lang="ch",
-            show_log=False
+            use_textline_orientation=True,
+            lang="ch"
         )
 
     def run(self):
@@ -823,35 +933,69 @@ class ElectricalDrawingOCR:
         for patch_id, (gx1, gy1, gx2, gy2) in enumerate(patches):
             patch_img = self.image[gy1:gy2, gx1:gx2]
 
-            result = self.ocr.ocr(patch_img, cls=True)
+            result = self.ocr.ocr(patch_img)
 
             if not result or not result[0]:
                 continue
 
-            for line in result[0]:
-                bbox_local, text_info = line
-                text, conf = text_info
+            ocr_result = result[0]
 
-                if not text or not text.strip():
-                    continue
+            # 新版 PaddleOCR 返回 dict-like OCRResult
+            if hasattr(ocr_result, "keys"):
+                rec_polys = ocr_result["rec_polys"]
+                rec_texts = ocr_result["rec_texts"]
+                rec_scores = ocr_result["rec_scores"]
 
-                pts = np.array(bbox_local)
-                xmin, ymin = pts.min(axis=0)
-                xmax, ymax = pts.max(axis=0)
+                for i in range(len(rec_texts)):
+                    text = rec_texts[i]
 
-                global_bbox = [
-                    float(gx1 + xmin),
-                    float(gy1 + ymin),
-                    float(gx1 + xmax),
-                    float(gy1 + ymax)
-                ]
+                    if not text or not text.strip():
+                        continue
 
-                global_items.append({
-                    "text": text.strip(),
-                    "bbox": global_bbox,
-                    "conf": float(conf),
-                    "patch_id": patch_id
-                })
+                    conf = float(rec_scores[i])
+                    pts = np.array(rec_polys[i])
+                    xmin, ymin = pts.min(axis=0)
+                    xmax, ymax = pts.max(axis=0)
+
+                    global_bbox = [
+                        float(gx1 + xmin),
+                        float(gy1 + ymin),
+                        float(gx1 + xmax),
+                        float(gy1 + ymax)
+                    ]
+
+                    global_items.append({
+                        "text": text.strip(),
+                        "bbox": global_bbox,
+                        "conf": conf,
+                        "patch_id": patch_id
+                    })
+            else:
+                # 旧版 API 兼容
+                for line in ocr_result:
+                    bbox_local, text_info = line
+                    text, conf = text_info
+
+                    if not text or not text.strip():
+                        continue
+
+                    pts = np.array(bbox_local)
+                    xmin, ymin = pts.min(axis=0)
+                    xmax, ymax = pts.max(axis=0)
+
+                    global_bbox = [
+                        float(gx1 + xmin),
+                        float(gy1 + ymin),
+                        float(gx1 + xmax),
+                        float(gy1 + ymax)
+                    ]
+
+                    global_items.append({
+                        "text": text.strip(),
+                        "bbox": global_bbox,
+                        "conf": conf,
+                        "patch_id": patch_id
+                    })
 
         return global_items
 
@@ -909,7 +1053,7 @@ class ElectricalDrawingOCR:
 
 def main():
     if len(sys.argv) < 2:
-        print("用法：python drawing_ocr.py input/page_5.png")
+        print("用法：python drawing_ocr.py ../input/page_5.png")
         return
 
     image_path = sys.argv[1]
