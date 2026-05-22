@@ -53,3 +53,5 @@ $RECYCLE.BIN/
 pdf
 .claude/settings.local.json
 output
+ocr_output
+input
